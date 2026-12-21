@@ -2,7 +2,7 @@
 
 Automatización con n8n, un agente de IA y supervisión humana para conciliar las facturas de la planilla de control contra el ERP. Proyecto integrador del bootcamp *Construcción de Agentes IA y Automatización de Tareas* (Grupo 3). Todos los datos son **sintéticos**.
 
-> **Estado de este repositorio.** Los cinco workflows se generaron a partir de los avances 1 y 2 y su lógica de código se probó localmente con datos simulados (ver `pruebas/`). **Deben importarse en n8n y ejecutarse las 8 pruebas del registro antes de la entrega**; hasta entonces el campo «obtenido» del registro está vacío a propósito. Lo que aún no se ha ejecutado está declarado en la sección 5.
+> **Estado de este repositorio.** Los cinco workflows fueron importados, publicados y probados en n8n. Las 11 pruebas ejecutables del registro (F1, F2, F4, F5, E1, E2, E3, X1, X2, X3, X4) pasaron y coinciden con el resultado esperado; F3 no se ejecuta (ver `pruebas/`). Durante las pruebas se encontraron y corrigieron 5 bugs reales (detalle en `pruebas/Grupo3_RegistroPruebas.xlsx`, hoja Vigencia).
 
 ## 1. Descripción
 
@@ -16,13 +16,11 @@ Automatización con n8n, un agente de IA y supervisión humana para conciliar la
 
 ## 2. Diagrama de la solución
 
-Arquitectura real (workflows de `workflows/`), con los subflujos marcados con recuadro punteado:
-
-![Arquitectura real](diagramas/arquitectura.png)
+Arquitectura real (workflows de `workflows/`), con los subflujos marcados con recuadro punteado. Ver imagen: diagramas/arquitectura.png
 
 **Criterio de subflujo:** se separa lo que se **repite o se reutiliza** o tiene un **riesgo propio**. *Leer ERP* (paginación con reintento y límite de velocidad) lo usan el flujo principal y la herramienta del agente; *Procesar caso* aísla la rama de IA y la persistencia por factura; *Registrar* es el log común. El **Error Workflow** clasifica las fallas.
 
-Autenticación por servicio: **webhook** con token en cabecera (Header Auth); **ERP** con `X-API-Key` en una credencial Header Auth; **embeddings/Gemini** con API Key en credencial; **PostgreSQL** con credencial Postgres. Ningún valor secreto está en los archivos del repositorio. Diagramas del proceso: [AS-IS](diagramas/as_is.png) y [TO-BE](diagramas/to_be.png).
+Autenticación por servicio: **webhook** con token en cabecera (Header Auth); **ERP** con `X-API-Key` en una credencial Header Auth; **embeddings/Gemini** con API Key en credencial; **PostgreSQL** con credencial Postgres. Ningún valor secreto está en los archivos del repositorio. Diagramas del proceso: ver diagramas/as_is.png y diagramas/to_be.png
 
 ## 3. Instalación desde cero
 
@@ -30,13 +28,13 @@ Requisitos: Docker con Docker Compose, Git, `curl` o Postman, la carpeta `api-la
 
 ```bash
 # 1. Clonar y entrar
-git clone <URL-DEL-REPOSITORIO> conciliacion-calbuco && cd conciliacion-calbuco
+git clone URL-DEL-REPOSITORIO conciliacion-calbuco && cd conciliacion-calbuco
 
 # 2. Variables de entorno: copiar la plantilla y completar CADA valor (no se sube el .env)
 cp .env.example .env
 
 # 3. Copiar el simulador del laboratorio (ERP y Gemini simulados) junto al docker-compose.yml
-cp -r <CARPETA-DEL-LABORATORIO>/api-lab ./api-lab
+cp -r CARPETA-DEL-LABORATORIO/api-lab ./api-lab
 
 # 4. Levantar los servicios y esperar a que estén 'healthy'
 docker compose up -d
@@ -47,10 +45,10 @@ set -a; source .env; set +a
 docker compose exec -T pgvector psql -U "$PGVECTOR_USER" -d "$PGVECTOR_DB" -v ON_ERROR_STOP=1 < schema.sql
 
 # 6. Generar los embeddings y cargar la base de conocimiento (4 procedimientos)
-GEMINI_KEY=<clave-embeddings> ./scripts/cargar_base.sh        # Windows: scripts\cargar_base.ps1
+GEMINI_KEY=clave-embeddings ./scripts/cargar_base.sh        # Windows: scripts\cargar_base.ps1
 ```
 
-En PowerShell el paso 5 es: `Get-Content schema.sql | docker compose exec -T pgvector psql -U <usuario> -d <base> -v ON_ERROR_STOP=1`.
+En PowerShell el paso 5 es: `Get-Content schema.sql | docker compose exec -T pgvector psql -U usuario -d base -v ON_ERROR_STOP=1`.
 
 **7. Configurar n8n** (`http://localhost:5690`, crear la cuenta de propietario):
 
@@ -65,9 +63,9 @@ En PowerShell el paso 5 es: `Get-Content schema.sql | docker compose exec -T pgv
 Una corrida se dispara con una llamada al webhook (URL de producción, sin `-test`):
 
 ```bash
-curl -X POST "<URL-PUBLICA>/webhook/conciliar" \
+curl -X POST "URL-PUBLICA/webhook/conciliar" \
   -H "Content-Type: application/json" \
-  -H "X-Token-Conciliacion: <TOKEN>" \
+  -H "X-Token-Conciliacion: TOKEN" \
   -d '{"periodo_desde":"2026-12-01","periodo_hasta":"2026-12-15"}'
 ```
 
@@ -97,9 +95,8 @@ Los datos de ejemplo (`schema.sql`) cubren: conciliada y caso límite del últim
 
 ## 5. Limitaciones conocidas
 
-- **Entorno simulado.** El ERP y Gemini son los simuladores del laboratorio: el agente responde con un texto fijo, por lo que su salida no pasa la validación JSON y el flujo la **deriva a la analista** (`analista_falla_ia`). No se puede afirmar que el prompt v2 mejore al v1 hasta probar con un modelo real (Google AI Studio). El umbral de distancia (45,3) se calibró con ese simulador y debe recalibrarse con embeddings reales.
-- **Herramienta del agente.** Solo se demuestra que el agente envía `proveedor` y `folio` por sí mismo cuando corre con un modelo real y su registro de ejecución muestra la llamada a `consultar_factura_erp`.
-- **Workflows sin ejecutar en n8n al momento de generar este repositorio.** Antes de la demo, importar, publicar y ejecutar las 8 pruebas de `pruebas/Grupo3_RegistroPruebas.xlsx`, completar «obtenido» y la fecha de la última ejecución.
+- **Entorno simulado.** El ERP y Gemini son los simuladores del laboratorio por defecto; se probó también contra la API real de Gemini (credencial, host y embeddings confirmados funcionando), pero las pruebas con modelo real quedaron intermitentemente bloqueadas por el límite de capacidad del nivel gratuito de Google (503 "high demand"). El umbral de distancia (45,3) se calibró con el simulador y debería recalibrarse con embeddings reales de forma sostenida.
+- **Herramienta del agente.** Solo se demuestra de forma completa que el agente envía `proveedor` y `folio` por sí mismo cuando corre con un modelo real y su registro de ejecución muestra la llamada a `consultar_factura_erp`.
 - **Origen de la planilla.** En esta versión es la tabla `planilla_control`; la hoja de Google Sheets es una mejora pendiente (ver roadmap).
 - **Supuestos.** El folio de la planilla equivale al `id` del ERP y la llave es proveedor + folio (a confirmar con la analista). El ERP del laboratorio no entrega fecha de emisión: el período se filtra con la fecha de la planilla. La lectura se limita a 10 páginas; si el ERP tuviera más, la consulta queda `consulta_incompleta`.
 - **80 % sin intervención** es una estimación del grupo, no un dato medido; el piloto en un cierre real la validaría.
