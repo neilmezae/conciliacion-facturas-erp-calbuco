@@ -1,0 +1,24 @@
+digraph G { rankdir=TB; fontname="DejaVu Sans"; labelloc=t; fontsize=18; nodesep=0.3; ranksep=0.55; compound=true;
+label="Arquitectura REAL de la solución (workflows de n8n del repositorio)";
+node [fontname="DejaVu Sans", fontsize=10, shape=box, style="rounded,filled", fillcolor="#EAF1FF", color="#2F5BEA"];
+edge [fontname="DejaVu Sans", fontsize=9, color="#444455"];
+cli [label="Cliente (Postman / curl)\nURL pública del túnel", shape=ellipse, fillcolor="#E4F6E8", color="#2E8B4B"];
+subgraph cluster_main { label="Workflow principal: Grupo3_Conciliacion_principal"; style="rounded,filled"; fillcolor="#F6F9FF"; color="#2F5BEA";
+ w [label="Recibir solicitud\nWebhook POST /conciliar\nAuth: Header Auth (token)"]; v [label="Validar solicitud"]; q [label="¿Solicitud válida?", shape=diamond, fillcolor="#FFF2C6", color="#C27A00"];
+ pl [label="Leer planilla del período"]; yp [label="Casos ya procesados"]; pc [label="Preparar casos\n(3 validaciones)"]; cr [label="Cruce determinista"]; pr [label="Procesar caso\n(por cada fila)"]; rs [label="Resumen de la corrida"]; rp [label="Responder resumen"]; al [label="¿Decisiones pendientes?\n→ Stop and Error", shape=diamond, fillcolor="#FFF2C6", color="#C27A00"]; r400 [label="Responder 400", fillcolor="#FBE3E3", color="#B22222"];
+ le [label="Leer ERP", fillcolor="#E8E4FA", color="#5B3FD1"];
+}
+subgraph cluster_erp { label="SUBFLUJO Grupo3_Sub_LeerERP"; style="rounded,filled,dashed"; fillcolor="#F1EEFD"; color="#5B3FD1";
+ e1 [label="Preparar petición"]; e2 [label="GET /api/v1/facturas?page=N\n(Header Auth: X-API-Key)"]; e3 [label="Evaluar respuesta\n429/5xx: reintenta (3)\n401: detiene"]; e4 [label="Esperar 2,1 s"]; e5 [label="Salida de lectura"]; e6 [label="Detener: credencial inválida", fillcolor="#FBE3E3", color="#B22222"];
+}
+subgraph cluster_proc { label="SUBFLUJO Grupo3_Sub_ProcesarCaso"; style="rounded,filled,dashed"; fillcolor="#F1EEFD"; color="#5B3FD1";
+ p0 [label="¿Requiere IA?", shape=diamond, fillcolor="#FFF2C6", color="#C27A00"]; p1 [label="Embedding de la pregunta"]; p2 [label="Buscar procedimiento\n(pgvector)"]; p3 [label="¿Distancia supera umbral?", shape=diamond, fillcolor="#FFF2C6", color="#C27A00"]; p4 [label="Derivar por baja confianza"]; p5 [label="Agente de conciliación\n+ Gemini + herramienta\nconsultar_factura_erp"]; p6 [label="Validar salida del agente"]; p7 [label="Armar fila"]; p8 [label="Insertar resultado"]; p9 [label="Registrar decisión"];
+}
+subgraph cluster_reg { label="SUBFLUJO Grupo3_Sub_Registrar"; style="rounded,filled,dashed"; fillcolor="#F1EEFD"; color="#5B3FD1"; g1 [label="Insertar log"]; }
+subgraph cluster_err { label="Grupo3_ErrorWorkflow"; style="rounded,filled,dashed"; fillcolor="#FDEEEE"; color="#B22222"; x1 [label="Error Trigger"]; x2 [label="Clasificar falla\n(transitoria / datos /\ndecisión / credencial)"]; x3 [label="Registrar falla"]; }
+erpapi [label="API ERP Calbuco\n(api-lab:8080)", shape=cylinder, fillcolor="#FFFFFF"]; gem [label="Gemini\n(embeddings + modelo)\nAuth: API Key en credencial", shape=cylinder, fillcolor="#FFFFFF"]; db [label="PostgreSQL + pgvector\nplanilla_control · resultados_conciliacion\nregistro_logs · procedimientos_conciliacion\nAuth: credencial Postgres", shape=cylinder, fillcolor="#FFFFFF"];
+cli->w->v->q; q->pl [label="sí"]; q->r400 [label="no"]; pl->yp->pc->le->cr->pr->rs->rp->al;
+le->e1; e1->e2->e3; e3->e4 [label="continuar"]; e4->e1; e3->e5 [label="fin"]; e3->e6 [label="401"]; e2->erpapi [style=dashed, dir=both];
+pr->p0; p0->p1 [label="diferencia /\nfolio repetido"]; p0->p7 [label="resto"]; p1->p2->p3; p3->p4 [label="sí"]; p3->p5 [label="no"]; p5->p6; p4->p7; p6->p7; p7->p8->p9; p9->g1;
+p1->gem [style=dashed, dir=both]; p5->gem [style=dashed, dir=both]; p2->db [style=dashed, dir=both]; p8->db [style=dashed, dir=both]; g1->db [style=dashed]; pl->db [style=dashed, dir=both]; x3->db [style=dashed]; x1->x2->x3;
+}

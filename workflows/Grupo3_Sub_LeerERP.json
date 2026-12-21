@@ -1,0 +1,324 @@
+{
+  "name": "Grupo3_Sub_LeerERP",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "proveedor",
+              "type": "any"
+            },
+            {
+              "name": "folio",
+              "type": "any"
+            }
+          ]
+        }
+      },
+      "id": "16096c92-9399-4ed1-bfab-bf08edd32034",
+      "name": "Inicio",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const i = $input.first().json || {};\nreturn [{ json: { proveedor: i.proveedor || null, folio: i.folio || null, pagina: 1, intentos: 0, total_paginas: null, facturas: [] } }];"
+      },
+      "id": "16fb2912-0126-49a1-b462-f33dfa5fff8a",
+      "name": "Inicializar lectura",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Cabeza del bucle: mantiene el estado (página, intentos, facturas) accesible para el nodo que evalúa.\nreturn $input.all();"
+      },
+      "id": "a3b5d2b3-15af-414f-ba49-00c0ba7b46cc",
+      "name": "Preparar petición",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=http://api-lab:8080/api/v1/facturas?page={{ $json.pagina }}&per_page=20",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "d7b30c9f-f3d8-46ca-ac68-60f556c12b3c",
+      "name": "Consultar página del ERP",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        160
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LD9UiNKjG9dHtW38",
+          "name": "ERP Calbuco (Header Auth)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Evalúa la respuesta de UNA página del ERP y decide el siguiente paso del bucle.\n// Reintenta SOLO 429/5xx/errores de red (hasta 3 intentos en la misma página); el 401 detiene la corrida sin reintentar.\nconst st = $('Preparar petición').last().json;\nconst r = $input.first().json;\nconst code = r.statusCode;\nconst MAX_INTENTOS = 3, MAX_PAGINAS = 10;\nconst buscar = !!(st.proveedor && st.folio);\nconst sig = (extra) => [{ json: { ...st, ...extra } }];\nif (code === 200) {\n  const b = r.body || {};\n  const total = Number(b.total_paginas) || 1;\n  const datos = b.datos || [];\n  if (buscar) {\n    const f = datos.find(x => x.proveedor === st.proveedor && x.id === st.folio);\n    if (f) return sig({ accion: 'fin', total_paginas: total, facturas: [], resultado: { encontrada: true, proveedor: f.proveedor, folio: f.id, monto: f.monto, estado: f.estado, pagina: st.pagina } });\n  }\n  const facturas = buscar ? [] : st.facturas.concat(datos);\n  if (total > MAX_PAGINAS) return sig({ accion: 'fin', total_paginas: total, facturas, completa: false, motivo: 'se alcanzó el tope de ' + MAX_PAGINAS + ' páginas sin leer todo el ERP' });\n  if (st.pagina < total) return sig({ accion: 'continuar', pagina: st.pagina + 1, intentos: 0, total_paginas: total, facturas });\n  return sig({ accion: 'fin', total_paginas: total, facturas, completa: true });\n}\nif (code === 401) return sig({ accion: 'detener_401', motivo: '401: la credencial del ERP es inválida; avisar a TI' });\nconst transitorio = code === undefined || code === 429 || code >= 500;\nif (transitorio && st.intentos + 1 < MAX_INTENTOS) return sig({ accion: 'continuar', intentos: st.intentos + 1 });\nreturn sig({ accion: 'fin', completa: false,\n  motivo: (code ? 'HTTP ' + code : 'error de red') + (transitorio ? ' persistente en la página ' + st.pagina + ' tras ' + MAX_INTENTOS + ' intentos' : ' en la página ' + st.pagina) });\n"
+      },
+      "id": "da71176a-c5c9-42ad-be89-0e6973d2f2ef",
+      "name": "Evaluar respuesta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.accion }}",
+              "rightValue": "continuar",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "5e71db77-331e-4e59-8006-0c6f0170627c",
+      "name": "¿Continuar?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 2.1
+      },
+      "id": "30111ddf-98f7-434b-8710-88c22a18373b",
+      "name": "Esperar 2,1 s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        0
+      ],
+      "webhookId": "fa4d3081-582c-4f0a-ab99-a1a6c8575fb1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.accion }}",
+              "rightValue": "detener_401",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "c4bf7b8e-6a6a-4f4e-80f8-12f7f49f68c1",
+      "name": "¿Detener por 401?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1440,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "=[RUN] {{ $json.motivo }}"
+      },
+      "id": "4c2f7f00-2539-49e3-a090-5e2ca15365f3",
+      "name": "Detener: credencial inválida",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1680,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Salida del subworkflow \"Leer ERP\": una sola respuesta, en el formato que espera el cruce y la herramienta del agente.\nconst s = $input.first().json;\nconst buscar = !!(s.proveedor && s.folio);\nif (buscar) {\n  if (s.resultado) return [{ json: s.resultado }];\n  if (s.completa === true) return [{ json: { encontrada: false, consulta_completa: true, paginas_revisadas: s.total_paginas } }];\n  return [{ json: { encontrada: null, consulta_incompleta: true, motivo: s.motivo || 'lectura incompleta' } }];\n}\nreturn [{ json: { consulta_completa: s.completa === true, paginas: s.total_paginas, facturas: s.facturas, motivo: s.motivo || null } }];\n"
+      },
+      "id": "4afeb6be-5b6a-4c48-94af-aef742b2be19",
+      "name": "Salida de lectura",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        400
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Inicio": {
+      "main": [
+        [
+          {
+            "node": "Inicializar lectura",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inicializar lectura": {
+      "main": [
+        [
+          {
+            "node": "Preparar petición",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar petición": {
+      "main": [
+        [
+          {
+            "node": "Consultar página del ERP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar página del ERP": {
+      "main": [
+        [
+          {
+            "node": "Evaluar respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluar respuesta": {
+      "main": [
+        [
+          {
+            "node": "¿Continuar?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Esperar 2,1 s": {
+      "main": [
+        [
+          {
+            "node": "Preparar petición",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Continuar?": {
+      "main": [
+        [
+          {
+            "node": "Esperar 2,1 s",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "¿Detener por 401?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Detener por 401?": {
+      "main": [
+        [
+          {
+            "node": "Detener: credencial inválida",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Salida de lectura",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "ef607298-496f-4022-984a-257f009c26c0",
+  "meta": {
+    "instanceId": "8bf24570af845eca08d67d71dd445996959b77c752f6ea5d9acc2381489c704b"
+  },
+  "nodeGroups": [],
+  "id": "vM5tm2q1Jh9WothG",
+  "tags": []
+}

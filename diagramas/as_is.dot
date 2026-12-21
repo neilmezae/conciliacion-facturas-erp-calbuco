@@ -1,0 +1,20 @@
+digraph G { rankdir=TB; fontname="DejaVu Sans"; labelloc=t; fontsize=18; nodesep=0.45; ranksep=0.5;
+label="AS-IS: conciliación manual de facturas (Caso C) · 450 facturas/mes · 8 min/factura = 60 h/mes · 4 cierres";
+node [fontname="DejaVu Sans", fontsize=11, shape=box, style="rounded,filled", fillcolor="#EAF1FF", color="#2F5BEA"];
+edge [fontname="DejaVu Sans", fontsize=10, color="#444455"];
+ini [label="Inicio del cierre\n(4 veces al mes)", shape=circle, fillcolor="#E4F6E8", color="#2E8B4B"];
+a1 [label="Filtrar las facturas del período\nen la planilla de control\n(por fecha de emisión)"];
+a2 [label="Buscar la factura en el ERP\n(página por página)"];
+d1 [label="¿Existe en el ERP?", shape=diamond, fillcolor="#FFF2C6", color="#C27A00"];
+a3 [label="Comparar código de proveedor\n+ folio y monto (a mano)"];
+d2 [label="¿Coinciden\nlos datos y el monto?", shape=diamond, fillcolor="#FFF2C6", color="#C27A00"];
+a4 [label="Anotar la diferencia o la ausencia\ny revisarla en otro momento", fillcolor="#FFF7DF", color="#C27A00"];
+a5 [label="Contrastar con el documento original\ny gestionar por correo", fillcolor="#FFF7DF", color="#C27A00"];
+d3 [label="¿Corresponde corregir\nel registro?", shape=diamond, fillcolor="#FFF2C6", color="#C27A00"];
+a6 [label="Pedir la corrección al área\nresponsable del ERP", fillcolor="#FFF7DF", color="#C27A00"];
+a7 [label="Consolidar el listado de diferencias\ny enviarlo a la Jefatura de Finanzas"];
+fin [label="Resumen de conciliación\nentregado", shape=circle, fillcolor="#FBE3E3", color="#B22222"];
+ini->a1->a2->d1; d1->a3 [label="Sí"]; d1->a4 [label="No (ausente)"]; a3->d2; d2->a7 [label="Sí"]; d2->a4 [label="No (diferencia)"];
+a4->a5->d3; d3->a6 [label="Sí"]; d3->a7 [label="No"]; a6->a7; a7->fin;
+cb [shape=note, fillcolor="#FDE7E7", color="#B22222", label="Cuello de botella: búsqueda página a página en el ERP,\ncotejo uno a uno y reprocesos por correo = 60 h/mes ($480.000)"]; cb->a2 [style=dashed, arrowhead=none];
+}

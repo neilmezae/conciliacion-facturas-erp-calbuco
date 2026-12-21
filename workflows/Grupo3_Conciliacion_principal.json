@@ -1,0 +1,732 @@
+{
+  "name": "Grupo3_Conciliacion_principal",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "conciliar",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "0da190fa-ce59-4745-9824-74a7cd1bd5ca",
+      "name": "Recibir solicitud",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        352
+      ],
+      "webhookId": "grupo3-conciliar",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "N4CZbWnGUEFR6klA",
+          "name": "Webhook Conciliacion (Header Auth)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Valida el cuerpo del webhook: período por FECHA DE EMISIÓN (AAAA-MM-DD), extremos incluidos.\nconst b = $input.first().json.body || {};\nconst re = /^\\d{4}-\\d{2}-\\d{2}$/;\nconst fechaValida = (s) => re.test(s || '') && !Number.isNaN(Date.parse(s + 'T00:00:00Z')) &&\n  new Date(s + 'T00:00:00Z').toISOString().slice(0, 10) === s;\nconst errores = [];\nif (!fechaValida(b.periodo_desde)) errores.push('periodo_desde debe ser una fecha AAAA-MM-DD válida');\nif (!fechaValida(b.periodo_hasta)) errores.push('periodo_hasta debe ser una fecha AAAA-MM-DD válida');\nif (!errores.length && b.periodo_desde > b.periodo_hasta) errores.push('periodo_desde no puede ser posterior a periodo_hasta');\nconst ahora = new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);\nconst run_id = 'run-' + ahora + '-' + Math.random().toString(36).slice(2, 6);\nconst umbral = Number(b.umbral_distancia);\nreturn [{ json: {\n  run_id, desde: b.periodo_desde, hasta: b.periodo_hasta,\n  umbral_distancia: Number.isFinite(umbral) && umbral > 0 ? umbral : 45.3,\n  valida: errores.length === 0, errores,\n} }];\n"
+      },
+      "id": "1247e23f-4251-48f6-82dc-da7d744e9ac4",
+      "name": "Validar solicitud",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.valida }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "7cdc2b44-bf3d-4125-99ab-0b7b98d6e122",
+      "name": "¿Solicitud válida?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { error: 'solicitud inválida', detalle: $json.errores } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "cd481120-4d8e-400f-b9a6-ad80f1f3192f",
+      "name": "Responder 400",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        720,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const s = $('Validar solicitud').first().json;\nreturn [{ json: { run_id: s.run_id, caso_id: 'RUN', paso: 'solicitud_validada', dato_clave: 'periodo ' + s.desde + ' a ' + s.hasta + ' (por fecha de emisión, extremos incluidos)', categoria: null } }];"
+      },
+      "id": "982cf7fe-9585-43d3-a15a-b54836ac5c90",
+      "name": "Log: solicitud validada",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "0k3HtsmjjqV5QYLV",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/0k3HtsmjjqV5QYLV",
+          "cachedResultName": "Grupo3_Sub_Registrar"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "4858627b-c34f-4363-9d84-8dea609a680e",
+      "name": "Registrar solicitud",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, proveedor, folio, monto_planilla, fecha_emision FROM planilla_control WHERE fecha_emision >= $1::date AND fecha_emision <= $2::date ORDER BY id;",
+        "options": {
+          "queryReplacement": "={{ $json.desde }},{{ $json.hasta }}"
+        }
+      },
+      "id": "624bdd0b-b8b9-45f1-98a5-eef144750b94",
+      "name": "Leer planilla del período",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        720,
+        432
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "Wi8v5s6lhik396je",
+          "name": "pgvector lab"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT caso_id FROM resultados_conciliacion;",
+        "options": {}
+      },
+      "id": "ab82c670-b73f-4c3a-8781-debc97630fff",
+      "name": "Casos ya procesados",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        960,
+        432
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "Wi8v5s6lhik396je",
+          "name": "pgvector lab"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Valida cada fila de la planilla (3 validaciones: campo obligatorio vacío, monto numérico, duplicado) y construye caso_id = proveedor|folio.\nconst sol = $('Validar solicitud').first().json;\nconst filas = $('Leer planilla del período').all().map(i => i.json).filter(r => r && r.id !== undefined && r.id !== null);\nconst yaProcesados = new Set($input.all().map(i => i.json.caso_id).filter(Boolean));\nconst txt = (v) => (v === null || v === undefined) ? '' : String(v).trim();\nconst monto = (v) => {\n  if (v === null || v === undefined || String(v).trim() === '') return null;\n  const n = Number(String(v).trim().replace(/\\./g, '').replace(',', '.'));   // regla del curso: quitar separador de miles\n  return Number.isFinite(n) ? n : NaN;\n};\nconst vistos = {};\nconst salida = [];\nfor (const r of filas) {\n  const proveedor = txt(r.proveedor), folio = txt(r.folio), m = monto(r.monto_planilla);\n  const caso_id = (proveedor && folio) ? proveedor + '|' + folio : 'SIN-LLAVE-' + r.id;\n  let motivo = null;\n  if (!proveedor || !folio) motivo = 'La fila no trae proveedor o folio: no hay llave compuesta para conciliar.';\n  else if (m === null) motivo = 'La fila no trae monto: no se puede comparar contra el ERP.';\n  else if (Number.isNaN(m)) motivo = 'El monto de la fila no es numérico.';\n  vistos[caso_id] = (vistos[caso_id] || 0) + 1;\n  salida.push({ json: {\n    run_id: sol.run_id, desde: sol.desde, hasta: sol.hasta, umbral_distancia: sol.umbral_distancia,\n    fila_id: r.id, caso_id, proveedor, folio,\n    monto_planilla: (m === null || Number.isNaN(m)) ? null : m,\n    fecha_emision: txt(r.fecha_emision).slice(0, 10),\n    datos_incompletos: motivo !== null, motivo,\n    ya_procesado: yaProcesados.has(caso_id),\n    orden_en_corrida: vistos[caso_id],      // 1 = primera aparición; >1 = repetido en la misma planilla\n  } });\n}\nfor (const it of salida) it.json.repetido_en_planilla = vistos[it.json.caso_id] > 1 && !it.json.datos_incompletos;\nreturn salida;\n"
+      },
+      "id": "4cb191f6-01c2-452a-9822-a18433d85063",
+      "name": "Preparar casos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const casos = $input.all().map(i => i.json);\nconst s = $('Validar solicitud').first().json;\nreturn [{ json: { run_id: s.run_id, caso_id: 'RUN', paso: 'planilla_leida', dato_clave: casos.length + ' fila(s) con fecha de emisión entre ' + s.desde + ' y ' + s.hasta, categoria: null } }];"
+      },
+      "id": "845099bf-8ee4-4468-9112-2c385b308b00",
+      "name": "Log: planilla leída",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "0k3HtsmjjqV5QYLV",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/0k3HtsmjjqV5QYLV",
+          "cachedResultName": "Grupo3_Sub_Registrar"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "dead3fe0-3d11-4d77-b26c-24a95785ba7d",
+      "name": "Registrar planilla",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1680,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "vM5tm2q1Jh9WothG",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/vM5tm2q1Jh9WothG",
+          "cachedResultName": "Grupo3_Sub_LeerERP"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "proveedor",
+              "displayName": "proveedor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "folio",
+              "displayName": "folio",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "fcf59443-d6e1-4b7d-9c26-357c061374bd",
+      "name": "Leer ERP",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1440,
+        432
+      ],
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "jsCode": "const e = $input.first().json;\nconst s = $('Validar solicitud').first().json;\nconst ok = e.consulta_completa === true;\nreturn [{ json: { run_id: s.run_id, caso_id: 'RUN', paso: 'lectura_erp', dato_clave: ok ? 'completa: ' + e.paginas + ' página(s), ' + (e.facturas || []).length + ' factura(s)' : 'INCOMPLETA: ' + (e.motivo || 'sin detalle'), categoria: ok ? null : 'transitoria' } }];"
+      },
+      "id": "b506fe80-5691-4149-9532-84f51218241b",
+      "name": "Log: lectura del ERP",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "vM5tm2q1Jh9WothG",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/vM5tm2q1Jh9WothG",
+          "cachedResultName": "Grupo3_Sub_LeerERP"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "proveedor",
+              "displayName": "proveedor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "folio",
+              "displayName": "folio",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "a0a6d6a3-7762-4dc5-bed4-6164e863be52",
+      "name": "Registrar lectura ERP",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1920,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Cruce SIN IA, por-caso: usa el resultado de Leer ERP ya calculado para ESTE caso.\nconst erp = $json;\nconst c = $('Preparar casos').item.json;\nconst completa = erp.consulta_completa === true;\nconst fmt = (n) => '$' + Number(n).toLocaleString('es-CL');\n\nconst base = { ...c, monto_erp: null, diferencia: null, estado: null, derivacion: 'ninguna',\n               requiere_revision_humana: true, ruta: 'directo', pregunta: null };\n\nif (c.ya_procesado) {\n  return { json: { ...base, estado: 'omitida', ruta: 'omitir', motivo: 'Ya existe un resultado para este caso_id; no se reprocesa.' } };\n}\nif (c.orden_en_corrida > 1 && !c.datos_incompletos) {\n  return { json: { ...base, estado: 'omitida', ruta: 'omitir', motivo: 'Fila repetida en la misma planilla: se evalúa solo la primera aparición.' } };\n}\nif (c.datos_incompletos) {\n  return { json: { ...base, estado: 'datos_incompletos', derivacion: 'analista_regla_negocio', ruta: 'analista' } };\n}\n\nif (c.repetido_en_planilla) {\n  const erpMonto = erp.encontrada ? Number(erp.monto) : null;\n  return { json: { ...base, estado: 'folio_repetido', monto_erp: erpMonto,\n    diferencia: erpMonto === null ? null : c.monto_planilla - erpMonto, derivacion: 'analista_regla_negocio', ruta: 'excepcion_ia',\n    motivo: 'El folio ' + c.folio + ' aparece más de una vez para el proveedor ' + c.proveedor + '.',\n    pregunta: 'El folio ' + c.folio + ' del proveedor ' + c.proveedor + ' aparece repetido. ¿Cómo se trata un folio repetido y qué debo revisar?' } };\n}\n\nif (erp.encontrada) {\n  const e = Number(erp.monto), d = c.monto_planilla - e;\n  if (d === 0) {\n    return { json: { ...base, estado: 'conciliada', monto_erp: e, diferencia: 0, requiere_revision_humana: false, ruta: 'directo', motivo: 'Coinciden llave y monto.' } };\n  } else {\n    return { json: { ...base, estado: 'diferencia_monto', monto_erp: e, diferencia: d, derivacion: 'analista_regla_negocio', ruta: 'excepcion_ia',\n      motivo: 'La planilla registra ' + fmt(c.monto_planilla) + ' y el ERP ' + fmt(e) + ': diferencia de ' + fmt(d) + '.',\n      pregunta: 'La planilla registra ' + fmt(c.monto_planilla) + ' y el ERP registra ' + fmt(e) + ' para la factura ' + c.folio + ' del proveedor ' + c.proveedor + ': ¿qué tipo de discrepancia es y qué debo revisar?' } };\n  }\n} else if (completa) {\n  return { json: { ...base, estado: 'no_encontrada', derivacion: 'analista_regla_negocio', ruta: 'analista',\n    motivo: 'No existe en el ERP tras leer todas las páginas (' + (erp.paginas_revisadas || '?') + '). La analista decide.' } };\n} else {\n  return { json: { ...base, estado: 'consulta_incompleta', derivacion: 'analista_regla_negocio', ruta: 'analista',\n    motivo: 'Lectura del ERP incompleta (' + (erp.motivo || 'sin detalle') + '): no se declara ausente.' } };\n}"
+      },
+      "id": "267946aa-2045-45e6-ad3f-52a8615cbf4f",
+      "name": "Cruce determinista",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(i => { const c = i.json; return { json: { run_id: c.run_id, caso_id: c.caso_id, paso: c.estado === 'datos_incompletos' ? 'validacion_entrada_rechazada' : (c.estado === 'omitida' ? 'validacion_duplicado' : 'cruce'), dato_clave: c.estado + (c.motivo ? ' | ' + c.motivo : ''), categoria: c.estado === 'datos_incompletos' ? 'datos' : null } }; });"
+      },
+      "id": "be25596a-6112-4142-9967-37a8a47e531f",
+      "name": "Log: cruce por caso",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "0k3HtsmjjqV5QYLV",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/0k3HtsmjjqV5QYLV",
+          "cachedResultName": "Grupo3_Sub_Registrar"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "c6308433-5304-4b4d-aff0-a0453fa57f19",
+      "name": "Registrar cruce",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        2160,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "lTpndjPqWKtL9Js2",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/lTpndjPqWKtL9Js2",
+          "cachedResultName": "Grupo3_Sub_ProcesarCaso"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "7789e36d-3d00-4661-a9fe-19d5ecab7944",
+      "name": "Procesar caso",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1920,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Resumen único de la corrida (se ejecuta una sola vez, con todos los resultados).\nconst sol = $('Validar solicitud').first().json;\nconst res = $input.all().map(i => i.json).filter(r => r && r.caso_id);\nconst por_estado = {};\nfor (const r of res) por_estado[r.estado] = (por_estado[r.estado] || 0) + 1;\nconst omitidas = por_estado.omitida || 0;\nconst revisar = res.filter(r => r.estado !== 'omitida' && r.requiere_revision_humana);\nreturn [{ json: {\n  run_id: sol.run_id, periodo: { desde: sol.desde, hasta: sol.hasta },\n  total_filas: res.length, procesadas: res.length - omitidas, omitidas,\n  por_estado,\n  requieren_revision: revisar.map(r => ({ caso_id: r.caso_id, estado: r.estado, derivacion: r.derivacion, motivo: r.motivo })),\n  mensaje_alerta: revisar.length\n    ? '[' + sol.run_id + '] decisión de negocio pendiente: ' + revisar.length + ' caso(s) requieren a la analista: ' + revisar.map(r => r.caso_id + ' (' + r.estado + ')').join(', ')\n    : null,\n} }];\n"
+      },
+      "id": "bd0ead13-fb80-47e1-bb8e-4301239965ff",
+      "name": "Resumen de la corrida",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "4b4c465a-ce72-4986-ab4d-e4200651100e",
+      "name": "Responder resumen",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2400,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.mensaje_alerta }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "f91d590e-5020-4af3-86fa-389f5e11c847",
+      "name": "¿Hay decisiones pendientes?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2640,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ $json.mensaje_alerta }}"
+      },
+      "id": "8c581ac0-5908-4ebb-abf7-d550b6cb8c67",
+      "name": "Alertar a la analista",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2880,
+        352
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Recibir solicitud": {
+      "main": [
+        [
+          {
+            "node": "Validar solicitud",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar solicitud": {
+      "main": [
+        [
+          {
+            "node": "¿Solicitud válida?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Solicitud válida?": {
+      "main": [
+        [
+          {
+            "node": "Log: solicitud validada",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Leer planilla del período",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder 400",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log: solicitud validada": {
+      "main": [
+        [
+          {
+            "node": "Registrar solicitud",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer planilla del período": {
+      "main": [
+        [
+          {
+            "node": "Casos ya procesados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Casos ya procesados": {
+      "main": [
+        [
+          {
+            "node": "Preparar casos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar casos": {
+      "main": [
+        [
+          {
+            "node": "Log: planilla leída",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Leer ERP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log: planilla leída": {
+      "main": [
+        [
+          {
+            "node": "Registrar planilla",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer ERP": {
+      "main": [
+        [
+          {
+            "node": "Log: lectura del ERP",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Cruce determinista",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log: lectura del ERP": {
+      "main": [
+        [
+          {
+            "node": "Registrar lectura ERP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cruce determinista": {
+      "main": [
+        [
+          {
+            "node": "Log: cruce por caso",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Procesar caso",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log: cruce por caso": {
+      "main": [
+        [
+          {
+            "node": "Registrar cruce",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Procesar caso": {
+      "main": [
+        [
+          {
+            "node": "Resumen de la corrida",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resumen de la corrida": {
+      "main": [
+        [
+          {
+            "node": "Responder resumen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Responder resumen": {
+      "main": [
+        [
+          {
+            "node": "¿Hay decisiones pendientes?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Hay decisiones pendientes?": {
+      "main": [
+        [
+          {
+            "node": "Alertar a la analista",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "QK2cQ38N6d5IML8D",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "fc89cc5f-0f95-4edd-866d-d0fff92d281b",
+  "meta": {
+    "instanceId": "8bf24570af845eca08d67d71dd445996959b77c752f6ea5d9acc2381489c704b"
+  },
+  "nodeGroups": [],
+  "id": "Hena0ExSDZOEYlYB",
+  "tags": []
+}

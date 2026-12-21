@@ -1,0 +1,26 @@
+digraph G { rankdir=TB; fontname="DejaVu Sans"; labelloc=t; fontsize=18; nodesep=0.35; ranksep=0.45; compound=true;
+label="TO-BE: conciliación automatizada con supervisión humana (Caso C)";
+node [fontname="DejaVu Sans", fontsize=10.5, shape=box, style="rounded,filled", fillcolor="#EAF1FF", color="#2F5BEA"];
+edge [fontname="DejaVu Sans", fontsize=9.5, color="#444455"];
+subgraph cluster_n8n { label="n8n (orquestador, autoalojado)"; style="rounded,filled"; fillcolor="#F6F9FF"; color="#2F5BEA";
+ t [label="Disparador: POST /conciliar\n(token en cabecera)\nperíodo por fecha de emisión", shape=ellipse, fillcolor="#E4F6E8", color="#2E8B4B"];
+ v1 [label="Validar solicitud\n(fechas AAAA-MM-DD, desde ≤ hasta)"];
+ pl [label="Leer planilla del período\n(PostgreSQL, extremos incluidos)"];
+ v2 [label="Validar filas: campo vacío,\nmonto numérico, duplicado\n(llave = código de proveedor + folio)"];
+ erp [label="Leer ERP paginado (subflujo)\n5 peticiones/10 s · 3 intentos en 429/500", fillcolor="#E8E4FA", color="#5B3FD1"];
+ d0 [label="¿Lectura completa?", shape=diamond, fillcolor="#FFF2C6", color="#C27A00"];
+ cr [label="Cruce determinista (sin IA)\nproveedor + folio + monto"];
+ d1 [label="Resultado del cruce", shape=diamond, fillcolor="#FFF2C6", color="#C27A00"];
+ ia [label="Excepción: búsqueda vectorial + umbral\n→ agente con herramienta del ERP\n→ validar salida (JSON)\n(subflujo Procesar caso)", fillcolor="#E8E4FA", color="#5B3FD1"];
+ pe [label="Persistir en resultados_conciliacion\n+ registrar en registro_logs (subflujos)", fillcolor="#E4F6E8", color="#2E8B4B"];
+ rs [label="Resumen de la corrida → respuesta del webhook"];
+}
+ana [label="Analista de Adquisiciones y Cuentas por Pagar\nrevisa toda excepción y corrige el ERP", fillcolor="#FFF7DF", color="#C27A00"];
+jef [label="Jefatura de Finanzas\naprueba el resumen de cierre (fuera de la solución)", fillcolor="#FFF7DF", color="#C27A00"];
+ti [label="TI: 401 detiene la corrida\ny se avisa (credencial inválida)", fillcolor="#FBE3E3", color="#B22222"];
+t->v1->pl->v2; v2->erp [label="filas válidas"]; v2->ana [label="datos incompletos\n(Contingencia)", style=dashed, color="#C27A00"];
+erp->d0; erp->ti [label="401", style=dashed, color="#B22222"];
+d0->cr [label="Sí"]; d0->cr [label="No: 'consulta_incompleta'\n(nunca ausente)", style=dashed];
+cr->d1; d1->pe [label="conciliada"]; d1->ia [label="diferencia de monto /\nfolio repetido"]; d1->ana [label="no encontrada (solo con\nlectura completa) / consulta incompleta", style=dashed, color="#C27A00"];
+ia->pe [label="siempre con revisión humana"]; pe->rs; rs->jef; ana->pe [style=dotted, label="decisión registrada", arrowhead=none];
+}

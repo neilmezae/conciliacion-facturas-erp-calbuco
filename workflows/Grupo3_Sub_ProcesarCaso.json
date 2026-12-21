@@ -1,0 +1,685 @@
+{
+  "name": "Grupo3_Sub_ProcesarCaso",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "267d7f93-196f-4331-9460-782218c9ee88",
+      "name": "Inicio",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.ruta }}",
+              "rightValue": "excepcion_ia",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "ad858fee-33d7-41de-acf3-3e5d446545d9",
+      "name": "¿Requiere IA?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        240,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ content: { parts: [ { text: $json.pregunta } ] } }) }}",
+        "options": {}
+      },
+      "id": "2d8d863d-7106-4061-97a2-14825c818855",
+      "name": "Embedding de la pregunta",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        128
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "VMsWBOCRzN6NuS7I",
+          "name": "Embeddings Gemini (Header Auth)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, titulo, texto, embedding <-> '[{{ $json.embedding.values.join(\",\") }}]'::vector AS distancia FROM procedimientos_conciliacion ORDER BY distancia LIMIT 1;",
+        "options": {}
+      },
+      "id": "3f6f4933-d15c-4305-a199-1e631d8d17be",
+      "name": "Buscar procedimiento",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        720,
+        128
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "Wi8v5s6lhik396je",
+          "name": "pgvector lab"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ Number($json.distancia) }}",
+              "rightValue": "={{ $('Inicio').item.json.umbral_distancia }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "72bbf1a3-9859-4ba8-86a7-9ca8c3e4daa9",
+      "name": "¿Distancia supera umbral?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const c = $('Inicio').item.json;\nconst d = Number($json.distancia);\nreturn [{ json: { ...c, derivacion: 'analista_baja_confianza', requiere_revision_humana: true,\n  motivo: c.motivo + ' | Derivado por baja confianza: la distancia del documento más cercano (' + d.toFixed(2) + ') supera el umbral (' + c.umbral_distancia + '); no hay certeza de que responda la consulta.',\n  distancia: d } }];\n"
+      },
+      "id": "a26756b0-e00f-4a46-afe4-511b2c687db7",
+      "name": "Derivar por baja confianza",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Factura de la planilla: proveedor {{ $('Inicio').item.json.proveedor }}, folio {{ $('Inicio').item.json.folio }}, monto_planilla {{ $('Inicio').item.json.monto_planilla }}.\nResultado del cruce determinista: {{ $('Inicio').item.json.estado }}. Detalle: {{ $('Inicio').item.json.motivo }}\nPregunta: {{ $('Inicio').item.json.pregunta }}\nDocumento recuperado de la base de conocimiento (distancia {{ $json.distancia }}): {{ $json.titulo }}. {{ $json.texto }}\nVerifica la factura en el ERP con la herramienta consultar_factura_erp (argumentos proveedor y folio) y responde solo con el documento recuperado y el resultado de la herramienta.",
+        "options": {
+          "systemMessage": "Eres el agente de pre-diagnóstico de conciliación de facturas de Distribuidora Calbuco SpA. Ayudas a la analista de Adquisiciones y Cuentas por Pagar a revisar discrepancias entre la planilla de control y el ERP. No corriges ni apruebas nada: solo pre-diagnosticas.\n\nSigue estos pasos en orden:\nPaso 1: verifica que la fila de la planilla traiga proveedor, folio y monto_planilla. Si falta alguno, clasifica como datos_incompletos y no consultes el ERP.\nPaso 2: consulta el ERP con la herramienta consultar_factura_erp, enviando proveedor y folio como dos argumentos separados. La llave de una factura es proveedor + folio.\nPaso 3: compara monto_planilla con el monto que devuelve el ERP.\nPaso 4: clasifica en conciliada, diferencia_monto, folio_repetido, no_encontrada, consulta_incompleta o datos_incompletos. Si la herramienta responde consulta_incompleta, responde consulta_incompleta: nunca declares ausente una factura sin consulta completa.\nPaso 5: indica requiere_revision_humana = true en todo caso distinto de conciliada.\nResponde SOLO con el JSON del formato de salida, sin texto adicional, y solo con el documento recuperado y el resultado de la herramienta; no inventes reglas.\n\nFormato de salida (JSON): {\"estado\": \"...\", \"diferencia\": número o null, \"motivo\": \"...\", \"requiere_revision_humana\": true o false}\n\nEjemplo 1: planilla P-100 / F-1001 / 50000; ERP P-100 / F-1001 / 50000\nRespuesta: {\"estado\":\"conciliada\",\"diferencia\":0,\"motivo\":\"Coinciden llave y monto.\",\"requiere_revision_humana\":false}\n\nEjemplo 2: planilla P-100 / F-1002 / 310000; ERP P-100 / F-1002 / 301000\nRespuesta: {\"estado\":\"diferencia_monto\",\"diferencia\":9000,\"motivo\":\"El monto de la planilla supera al del ERP en 9000.\",\"requiere_revision_humana\":true}"
+        }
+      },
+      "id": "ef3aef87-5d1b-49a5-84dc-2002d9164646",
+      "name": "Agente de conciliación",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        240
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite",
+        "options": {}
+      },
+      "id": "9cfa285c-b198-44e2-95d2-9440bbc74baa",
+      "name": "Gemini",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        1152,
+        480
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "uBA23honj9qlWYmS",
+          "name": "Gemini (laboratorio o AI Studio)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "description": "Úsala para buscar en el ERP de Calbuco una factura por código de proveedor y folio y devolver su monto y estado. Revisa todas las páginas del ERP antes de decir que no existe. No sirve para corregir, modificar ni aprobar registros.",
+        "workflowId": {
+          "__rl": true,
+          "value": "vM5tm2q1Jh9WothG",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/vM5tm2q1Jh9WothG",
+          "cachedResultName": "Grupo3_Sub_LeerERP"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "proveedor": "={{ $fromAI('proveedor', 'Código del proveedor, por ejemplo P-101', 'string') }}",
+            "folio": "={{ $fromAI('folio', 'Folio de la factura, por ejemplo F-4504', 'string') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "proveedor",
+              "displayName": "proveedor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "folio",
+              "displayName": "folio",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        }
+      },
+      "id": "b718040c-1acc-4b3b-a45d-c13605b8664e",
+      "name": "consultar_factura_erp",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        1328,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Valida la salida del agente ANTES de usarla: JSON con estado permitido, motivo y requiere_revision_humana booleano.\nconst c = $('Inicio').item.json;\nconst permitidos = ['conciliada', 'diferencia_monto', 'folio_repetido', 'no_encontrada', 'consulta_incompleta', 'datos_incompletos'];\nconst bruto = String($json.output === undefined ? '' : $json.output).trim().replace(/```json|```/g, '').trim();\nlet r = null;\ntry { r = JSON.parse(bruto); } catch (e) { const m = bruto.match(/\\{[\\s\\S]*\\}/); if (m) { try { r = JSON.parse(m[0]); } catch (e2) { r = null; } } }\nconst valido = r && permitidos.includes(r.estado) && typeof r.motivo === 'string' && typeof r.requiere_revision_humana === 'boolean';\nconst dist = Number($('Buscar procedimiento').item.json.distancia);\nif (!valido) {\n  return [{ json: { ...c, derivacion: 'analista_falla_ia', requiere_revision_humana: true, distancia: dist,\n    motivo: c.motivo + ' | La salida del agente no es un JSON válido: se conserva la clasificación determinista y se deriva a la analista.' } }];\n}\nconst nota = r.estado !== c.estado ? ' (el agente clasificó \"' + r.estado + '\"; se conserva la clasificación determinista \"' + c.estado + '\")' : '';\nreturn [{ json: { ...c, derivacion: c.derivacion, requiere_revision_humana: true, distancia: dist,\n  motivo: c.motivo + ' | Pre-diagnóstico del agente: ' + r.motivo + nota } }];\n"
+      },
+      "id": "ce6eeae9-44da-44ee-afc3-f24fa7482579",
+      "name": "Validar salida del agente",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1488,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Deja exactamente las columnas de resultados_conciliacion (el nodo Postgres mapea por nombre).\nconst c = $json;\nreturn [{ json: {\n  caso_id: c.caso_id, run_id: c.run_id, proveedor: c.proveedor, folio: c.folio,\n  monto_planilla: c.monto_planilla, monto_erp: c.monto_erp, diferencia: c.diferencia,\n  estado: c.estado, derivacion: c.derivacion, requiere_revision_humana: c.requiere_revision_humana,\n  motivo: c.motivo, periodo_desde: c.desde, periodo_hasta: c.hasta,\n} }];\n"
+      },
+      "id": "3d00ff5b-42fe-4c34-9c85-df25fb69d191",
+      "name": "Armar fila de resultado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "value": "public",
+          "mode": "list",
+          "cachedResultName": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "resultados_conciliacion",
+          "mode": "list",
+          "cachedResultName": "resultados_conciliacion"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {
+            "requiere_revision_humana": false
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "caso_id",
+              "displayName": "caso_id",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "run_id",
+              "displayName": "run_id",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "proveedor",
+              "displayName": "proveedor",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "folio",
+              "displayName": "folio",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "monto_planilla",
+              "displayName": "monto_planilla",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "monto_erp",
+              "displayName": "monto_erp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "diferencia",
+              "displayName": "diferencia",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "estado",
+              "displayName": "estado",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "derivacion",
+              "displayName": "derivacion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "requiere_revision_humana",
+              "displayName": "requiere_revision_humana",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "motivo",
+              "displayName": "motivo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "periodo_desde",
+              "displayName": "periodo_desde",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "periodo_hasta",
+              "displayName": "periodo_hasta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "creado_en",
+              "displayName": "creado_en",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "skipOnConflict": true
+        }
+      },
+      "id": "0f672d79-8f49-48a6-8a03-fb5dd7e0e1be",
+      "name": "Insertar resultado",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        2000,
+        320
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "Wi8v5s6lhik396je",
+          "name": "pgvector lab"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const c = $('Armar fila de resultado').first().json;\nreturn [{ json: { run_id: c.run_id, caso_id: c.caso_id, paso: 'decision_final', dato_clave: c.estado + ' | ' + c.derivacion + ' | revisión humana: ' + c.requiere_revision_humana, categoria: null } }];"
+      },
+      "id": "12984d68-7a85-4408-8c69-4b97db7c0c8a",
+      "name": "Preparar log de decisión",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "0k3HtsmjjqV5QYLV",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/0k3HtsmjjqV5QYLV",
+          "cachedResultName": "Grupo3_Sub_Registrar"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "b1d103cd-1cb9-4833-9bc2-08d1856ec9b4",
+      "name": "Registrar decisión",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        2480,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: $('Armar fila de resultado').first().json }];"
+      },
+      "id": "8815a4dd-d0b9-43f2-9a7b-64ca4df384ed",
+      "name": "Salida del caso",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2720,
+        320
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Inicio": {
+      "main": [
+        [
+          {
+            "node": "¿Requiere IA?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Requiere IA?": {
+      "main": [
+        [
+          {
+            "node": "Embedding de la pregunta",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Armar fila de resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embedding de la pregunta": {
+      "main": [
+        [
+          {
+            "node": "Buscar procedimiento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar procedimiento": {
+      "main": [
+        [
+          {
+            "node": "¿Distancia supera umbral?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Distancia supera umbral?": {
+      "main": [
+        [
+          {
+            "node": "Derivar por baja confianza",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agente de conciliación",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Derivar por baja confianza": {
+      "main": [
+        [
+          {
+            "node": "Armar fila de resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente de conciliación": {
+      "main": [
+        [
+          {
+            "node": "Validar salida del agente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar salida del agente": {
+      "main": [
+        [
+          {
+            "node": "Armar fila de resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Agente de conciliación",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "consultar_factura_erp": {
+      "ai_tool": [
+        [
+          {
+            "node": "Agente de conciliación",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Armar fila de resultado": {
+      "main": [
+        [
+          {
+            "node": "Insertar resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insertar resultado": {
+      "main": [
+        [
+          {
+            "node": "Preparar log de decisión",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar log de decisión": {
+      "main": [
+        [
+          {
+            "node": "Registrar decisión",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar decisión": {
+      "main": [
+        [
+          {
+            "node": "Salida del caso",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "22c3629a-4045-4e81-9c93-4af3d9b29e96",
+  "meta": {
+    "instanceId": "8bf24570af845eca08d67d71dd445996959b77c752f6ea5d9acc2381489c704b"
+  },
+  "nodeGroups": [],
+  "id": "lTpndjPqWKtL9Js2",
+  "tags": []
+}

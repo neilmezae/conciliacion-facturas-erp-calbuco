@@ -1,0 +1,72 @@
+# Entorno del proyecto: n8n + PostgreSQL (n8n) + pgvector (conocimiento, resultados y logs) + API de laboratorio.
+# Basado en la descripción del compose.yaml del curso (servicios postgres, n8n y api-lab; n8n publicado en 5690).
+# NO PROBADO por el autor de este borrador: verificar contra el compose.yaml real del curso (ver README, sección Instalación).
+# La carpeta ./api-lab (con servidor.py) proviene del laboratorio del curso y debe estar al lado de este archivo.
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  pgvector:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${PGVECTOR_USER}
+      POSTGRES_PASSWORD: ${PGVECTOR_PASSWORD}
+      POSTGRES_DB: ${PGVECTOR_DB}
+    ports:
+      - "${PGVECTOR_PORT:-15432}:5432"
+    volumes:
+      - pgvector_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PGVECTOR_USER} -d ${PGVECTOR_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  n8n:
+    image: n8nio/n8n:2.44.6
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      pgvector:
+        condition: service_healthy
+    ports:
+      - "${N8N_PORT:-5690}:5678"
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_DATABASE: ${POSTGRES_DB}
+      DB_POSTGRESDB_USER: ${POSTGRES_USER}
+      DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
+      GENERIC_TIMEZONE: ${GENERIC_TIMEZONE:-America/Santiago}
+      TZ: ${GENERIC_TIMEZONE:-America/Santiago}
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      # Para el túnel de la demo: n8n necesita conocer su dirección pública
+      WEBHOOK_URL: ${URL_PUBLICA:-http://localhost:5690/}
+    volumes:
+      - n8n_data:/home/node/.n8n
+
+  api-lab:
+    build: ./api-lab   # carpeta del laboratorio del curso (servidor.py)
+    restart: unless-stopped
+    ports:
+      - "5691:8080"   # solo para probar con Postman/curl y cargar embeddings desde el equipo
+
+volumes:
+  postgres_data:
+  pgvector_data:
+  n8n_data:

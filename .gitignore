@@ -1,0 +1,11 @@
+# Secretos: nunca al repositorio
+.env
+*.env
+!.env.example
+# Exportaciones de n8n con credenciales
+credentials*.json
+*.key
+# Sistema
+.DS_Store
+Thumbs.db
+desktop.ini

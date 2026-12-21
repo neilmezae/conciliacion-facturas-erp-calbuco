@@ -1,0 +1,101 @@
+{
+  "name": "Grupo3_ErrorWorkflow",
+  "id": "Grp3ErrorWf00001",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "n-error-trigger",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Error Workflow: clasifica la falla en una de las categorías y arma la fila de registro_logs.\nconst e = $input.first().json;\nconst msg = String((e.execution && e.execution.error && e.execution.error.message) || (e.error && e.error.message) || JSON.stringify(e)).slice(0, 500);\nlet categoria = 'datos';\nif (/decisi[oó]n de negocio|regla incumplida|requieren a la analista/i.test(msg)) categoria = 'decision_negocio';\nelse if (/\\b401\\b|\\b403\\b|unauthori[sz]ed|credencial/i.test(msg)) categoria = 'credencial';\nelse if (/\\b429\\b|\\b5\\d\\d\\b|timeout|timed out|ETIMEDOUT|ECONNRESET|ECONNREFUSED|ENOTFOUND/i.test(msg)) categoria = 'transitoria';\nconst m = msg.match(/\\[([^\\]]+)\\]/);\nreturn [{ json: {\n  run_id: m ? m[1] : null, caso_id: (m && !/^run-/.test(m[1])) ? m[1] : 'RUN',\n  paso: 'error:' + ((e.execution && e.execution.lastNodeExecuted) || 'desconocido'),\n  dato_clave: msg, categoria,\n} }];\n"
+      },
+      "id": "n-clasificar-falla",
+      "name": "Clasificar falla",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "schema": {
+          "__rl": true,
+          "value": "public",
+          "mode": "list",
+          "cachedResultName": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "registro_logs",
+          "mode": "list",
+          "cachedResultName": "registro_logs"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "n-registrar-falla",
+      "name": "Registrar falla",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        480,
+        0
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "",
+          "name": "pgvector lab"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Clasificar falla",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clasificar falla": {
+      "main": [
+        [
+          {
+            "node": "Registrar falla",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [],
+  "meta": {
+    "comentario": "Generado para el proyecto Grupo 3 (Caso C Calbuco). Sin claves: todas las credenciales se asignan por nombre en n8n."
+  }
+}
