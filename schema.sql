@@ -62,8 +62,9 @@ INSERT INTO planilla_control (proveedor, folio, monto_planilla, fecha_emision) V
   ('P-101', 'F-9999', 50000, '2026-12-12'),   -- E3: no existe en el ERP -> no_encontrada (solo con consulta completa)
   ('P-102', 'F-4520', NULL,  '2026-12-11'),   -- E2: sin monto -> datos_incompletos, no se consulta el ERP
   ('P-103', 'F-4599', 41000, '2026-12-16');   -- F5: emitida el día SIGUIENTE al cierre -> queda fuera del período
--- F3 (mismo folio en dos proveedores distintos, CON-03): agregar las dos filas con datos reales del ERP.
--- Usar scripts/listar_erp.sh para encontrar un folio que exista bajo dos proveedores y completar:
---   INSERT INTO planilla_control (proveedor, folio, monto_planilla, fecha_emision) VALUES
---     ('<proveedor A>', '<folio repetido>', <monto A>, '2026-12-09'),
---     ('<proveedor B>', '<folio repetido>', <monto B>, '2026-12-09');
+-- F3 (mismo folio en dos proveedores, CON-03). El ERP del laboratorio no tiene un folio bajo dos proveedores,
+-- así que se usa el folio F-4501, que en el ERP existe solo para P-101: P-101|F-4501 se concilia y P-102|F-4501
+-- NO existe (llave compuesta). Período aparte (noviembre) para no alterar la corrida de diciembre: body_f3.json.
+INSERT INTO planilla_control (proveedor, folio, monto_planilla, fecha_emision) VALUES
+  ('P-101', 'F-4501', 50000, '2026-11-10'),
+  ('P-102', 'F-4501', 50000, '2026-11-12');

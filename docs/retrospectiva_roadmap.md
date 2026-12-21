@@ -1,4 +1,4 @@
-# Retrospectiva y roadmap (borrador para confirmar como equipo)
+# Retrospectiva y roadmap
 
 ## Retrospectiva
 **Funcionó mejor de lo esperado**
@@ -14,6 +14,6 @@
 **Haríamos distinto:** definir persistencia, logs y credenciales desde el Avance 1; probar con un modelo real desde el principio; fijar una sola definición de llave, período y estados antes de dibujar.
 
 ## Roadmap (2 a 3 mejoras, ligadas a componentes pendientes)
-1. **Gemini real y recalibración** (componente 9): ejecutar con Google AI Studio, recalibrar el umbral con embeddings reales, medir si el prompt v2 mejora al v1 con 5 a 8 casos y verificar que el agente entregue proveedor y folio por sí mismo.
+1. **Gemini real y recalibración** (mejora del componente 9, ya cerrado): ejecutar con Google AI Studio de forma sostenida, recalibrar el umbral con embeddings reales, medir si el prompt v2 mejora al v1 con 5 a 8 casos.
 2. **Planilla real y disparo programado** (origen de datos): leer la hoja de Google Sheets con OAuth y programar los cuatro cierres del mes, además del webhook.
 3. **Avisos y piloto** (confiabilidad): notificar por correo a la analista y a TI (por ejemplo ante un 401) y validar el 80 % sin intervención en un cierre real.

@@ -9,3 +9,12 @@ credentials*.json
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Evidencia local de verificacion
+salida_verificacion.txt
+ensayo_E3.txt
+f3_salida.txt
+git_revision.txt
+git_archivos.txt
+git_estado.txt
+pruebas/f3_salida_original.txt

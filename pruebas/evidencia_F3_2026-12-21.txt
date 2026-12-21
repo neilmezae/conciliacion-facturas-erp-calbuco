@@ -1,0 +1,7 @@
+{"run_id":"run-20261221195554-bfhw","periodo":{"desde":"2026-11-01","hasta":"2026-11-30"},"total_filas":2,"procesadas":2,"omitidas":0,"por_estado":{"conciliada":1,"no_encontrada":1},"requieren_revision":[{"caso_id":"P-102|F-4501","estado":"no_encontrada","derivacion":"analista_regla_negocio","motivo":"No existe en el ERP tras leer todas las páginas (3). La analista decide."}],"mensaje_alerta":"[run-20261221195554-bfhw] decisión de negocio pendiente: 1 caso(s) requieren a la analista: P-102|F-4501 (no_encontrada)"}
+   caso_id    |    estado     |       derivacion       | diferencia 
+--------------+---------------+------------------------+------------
+ P-101|F-4501 | conciliada    | ninguna                |          0
+ P-102|F-4501 | no_encontrada | analista_regla_negocio |           
+(2 rows)
+

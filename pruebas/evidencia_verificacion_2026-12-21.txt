@@ -1,0 +1,63 @@
+Verificacion 2026-12-21 16:44:09 (hora local)  URL: http://localhost:5690
+
+=== 1. docker compose ps ===
+NAME                                     IMAGE                                 COMMAND                  SERVICE    CREATED          STATUS                    PORTS
+grupo3_conciliacion_calbuco-api-lab-1    grupo3_conciliacion_calbuco-api-lab   "python servidor.py"     api-lab    55 seconds ago   Up 54 seconds             0.0.0.0:5691->8080/tcp, [::]:5691->8080/tcp
+grupo3_conciliacion_calbuco-n8n-1        n8nio/n8n:2.44.6                      "tini -- /docker-entÔÇª"   n8n        55 seconds ago   Up 49 seconds             0.0.0.0:5690->5678/tcp, [::]:5690->5678/tcp
+grupo3_conciliacion_calbuco-pgvector-1   pgvector/pgvector:pg16                "docker-entrypoint.sÔÇª"   pgvector   55 seconds ago   Up 54 seconds (healthy)   0.0.0.0:15432->5432/tcp, [::]:15432->5432/tcp
+grupo3_conciliacion_calbuco-postgres-1   postgres:16                           "docker-entrypoint.sÔÇª"   postgres   55 seconds ago   Up 55 seconds (healthy)   5432/tcp
+
+=== 2. Webhook sin token (esperado 403) ===
+HTTP 403
+
+=== 3. Webhook con token correcto (esperado 200) ===
+{"run_id":"run-20261221194410-26hf","periodo":{"desde":"2026-12-01","hasta":"2026-12-15"},"total_filas":4,"procesadas":3,"omitidas":1,"por_estado":{"omitida":1,"diferencia_monto":1,"no_encontrada":1,"datos_incompletos":1},"requieren_revision":[{"caso_id":"P-101|F-4504","estado":"diferencia_monto","derivacion":"analista_regla_negocio","motivo":"La planilla registra $75.000 y el ERP $73.757: diferencia de $1.243. | Pre-diagnóstico del agente: El monto de la planilla supera al del ERP en 1243."},{"caso_id":"P-101|F-9999","estado":"no_encontrada","derivacion":"analista_regla_negocio","motivo":"No existe en el ERP tras leer todas las páginas (3). La analista decide."},{"caso_id":"P-102|F-4520","estado":"datos_incompletos","derivacion":"analista_regla_negocio","motivo":"La fila no trae monto: no se puede comparar contra el ERP."}],"mensaje_alerta":"[run-20261221194410-26hf] decisión de negocio pendiente: 3 caso(s) requieren a la analista: P-101|F-4504 (diferencia_monto), P-101|F-9999 (no_encontrada), P-102|F-4520 (datos_incompletos)"}
+HTTP 200
+
+=== 4. Trazabilidad de P-101|F-4504 (registro_logs) ===
+         paso         |                                                             dato_clave                                                             | categoria |         creado_en          
+----------------------+------------------------------------------------------------------------------------------------------------------------------------+-----------+----------------------------
+ cruce                | consulta_incompleta | Lectura del ERP incompleta (sin detalle): no se declara ausente.                                             |           | 2026-12-21 17:22:03.314454
+ cruce                | consulta_incompleta | Lectura del ERP incompleta (sin detalle): no se declara ausente.                                             |           | 2026-12-21 17:24:19.622747
+ decision_final       | consulta_incompleta | analista_regla_negocio | revisión humana: true                                                               |           | 2026-12-21 17:24:19.825327
+ validacion_duplicado | omitida | Ya existe un resultado para este caso_id; no se reprocesa.                                                               |           | 2026-12-21 17:26:52.206563
+ cruce                | consulta_incompleta | Lectura del ERP incompleta (sin detalle): no se declara ausente.                                             |           | 2026-12-21 17:31:43.169334
+ decision_final       | consulta_incompleta | analista_regla_negocio | revisión humana: true                                                               |           | 2026-12-21 17:31:43.373286
+ cruce                | consulta_incompleta | Lectura del ERP incompleta (sin detalle): no se declara ausente.                                             |           | 2026-12-21 17:35:35.208968
+ decision_final       | consulta_incompleta | analista_regla_negocio | revisión humana: true                                                               |           | 2026-12-21 17:35:35.408219
+ cruce                | consulta_incompleta | Lectura del ERP incompleta (sin detalle): no se declara ausente.                                             |           | 2026-12-21 17:39:06.831859
+ decision_final       | consulta_incompleta | analista_regla_negocio | revisión humana: true                                                               |           | 2026-12-21 17:39:07.034098
+ cruce                | consulta_incompleta | Lectura del ERP incompleta (sin detalle): no se declara ausente.                                             |           | 2026-12-21 17:41:35.479559
+ decision_final       | consulta_incompleta | analista_regla_negocio | revisión humana: true                                                               |           | 2026-12-21 17:41:35.683878
+ cruce                | consulta_incompleta | Lectura del ERP incompleta (sin detalle): no se declara ausente.                                             |           | 2026-12-21 17:42:56.853274
+ decision_final       | consulta_incompleta | analista_regla_negocio | revisión humana: true                                                               |           | 2026-12-21 17:42:57.045228
+ cruce                | diferencia_monto | La planilla registra $75.000 y el ERP $73.757: diferencia de $1.243.                                            |           | 2026-12-21 17:46:22.417061
+ cruce                | diferencia_monto | La planilla registra $75.000 y el ERP $73.757: diferencia de $1.243.                                            |           | 2026-12-21 17:48:38.40944
+ cruce                | diferencia_monto | La planilla registra $75.000 y el ERP $73.757: diferencia de $1.243.                                            |           | 2026-12-21 17:53:06.707276
+ cruce                | diferencia_monto | La planilla registra $75.000 y el ERP $73.757: diferencia de $1.243.                                            |           | 2026-12-21 17:57:09.848544
+ decision_final       | diferencia_monto | analista_falla_ia | revisión humana: true                                                                       |           | 2026-12-21 17:57:10.915221
+ cruce                | consulta_incompleta | Lectura del ERP incompleta (error de red persistente en la página 1 tras 3 intentos): no se declara ausente. |           | 2026-12-21 18:00:01.728431
+ decision_final       | consulta_incompleta | analista_regla_negocio | revisión humana: true                                                               |           | 2026-12-21 18:00:01.94811
+ cruce                | diferencia_monto | La planilla registra $75.000 y el ERP $73.757: diferencia de $1.243.                                            |           | 2026-12-21 18:05:13.878367
+ decision_final       | diferencia_monto | analista_falla_ia | revisión humana: true                                                                       |           | 2026-12-21 18:05:14.191377
+ validacion_duplicado | omitida | Ya existe un resultado para este caso_id; no se reprocesa.                                                               |           | 2026-12-21 18:05:27.91056
+ decision_final       | omitida | ninguna | revisión humana: true                                                                                          |           | 2026-12-21 18:05:28.11036
+ cruce                | diferencia_monto | La planilla registra $75.000 y el ERP $73.757: diferencia de $1.243.                                            |           | 2026-12-21 18:19:29.091814
+ cruce                | diferencia_monto | La planilla registra $75.000 y el ERP $73.757: diferencia de $1.243.                                            |           | 2026-12-21 18:20:51.367909
+ cruce                | diferencia_monto | La planilla registra $75.000 y el ERP $73.757: diferencia de $1.243.                                            |           | 2026-12-21 18:22:15.535316
+ cruce                | diferencia_monto | La planilla registra $75.000 y el ERP $73.757: diferencia de $1.243.                                            |           | 2026-12-21 18:26:09.1447
+ cruce                | diferencia_monto | La planilla registra $75.000 y el ERP $73.757: diferencia de $1.243.                                            |           | 2026-12-21 18:28:56.617642
+ cruce                | diferencia_monto | La planilla registra $75.000 y el ERP $73.757: diferencia de $1.243.                                            |           | 2026-12-21 19:44:20.069435
+ decision_final       | diferencia_monto | analista_regla_negocio | revisión humana: true                                                                  |           | 2026-12-21 19:44:28.885835
+(32 rows)
+
+
+=== 5. resultados_conciliacion ===
+   caso_id    |      estado       |       derivacion       | diferencia | requiere_revision_humana 
+--------------+-------------------+------------------------+------------+--------------------------
+ P-103|F-4503 | conciliada        | ninguna                |          0 | f
+ P-101|F-4504 | diferencia_monto  | analista_regla_negocio |       1243 | t
+ P-101|F-9999 | no_encontrada     | analista_regla_negocio |            | t
+ P-102|F-4520 | datos_incompletos | analista_regla_negocio |            | t
+(4 rows)
+

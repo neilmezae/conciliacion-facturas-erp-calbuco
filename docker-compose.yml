@@ -1,6 +1,6 @@
 # Entorno del proyecto: n8n + PostgreSQL (n8n) + pgvector (conocimiento, resultados y logs) + API de laboratorio.
 # Basado en la descripción del compose.yaml del curso (servicios postgres, n8n y api-lab; n8n publicado en 5690).
-# NO PROBADO por el autor de este borrador: verificar contra el compose.yaml real del curso (ver README, sección Instalación).
+# Probado: la solución se ejecutó con este entorno (ver pruebas/Grupo3_RegistroPruebas.xlsx).
 # La carpeta ./api-lab (con servidor.py) proviene del laboratorio del curso y debe estar al lado de este archivo.
 services:
   postgres:
